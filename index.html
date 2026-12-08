@@ -2179,28 +2179,17 @@ function wireSaveNotes() {
       var btn = box.querySelector("[data-note-save]");
       var kept = box.querySelector("[data-note-kept]");
 
-      // Load most recent entry for this store key
-      sb.from("private_entries")
-        .select("body, id")
-        .eq("category", category)
-        .order("created_at", { ascending: false })
-        .limit(1)
-        .then(function (res) {
-          if (res.data && res.data.length > 0) {
-            area.value = res.data[0].body || "";
-            kept.hidden = !area.value;
-          }
-        });
+      // Load saved note from localStorage
+      var savedVal = localStorage.getItem("note_" + category) || "";
+      area.value = savedVal;
+      kept.hidden = !savedVal;
 
       btn.addEventListener("click", function () {
         var val = area.value.trim();
         if (!val) { toast("Write a little something first ✍️"); return; }
-        sb.from("private_entries").insert({ category: category, body: val })
-          .then(function (res) {
-            if (res.error) { toast("Couldn't save — try again 💙"); return; }
-            kept.hidden = false;
-            toast("Saved ♡");
-          });
+        localStorage.setItem("note_" + category, val);
+        kept.hidden = false;
+        toast("Saved ♡");
       });
       area.addEventListener("input", function () { kept.hidden = true; });
     })(notes[i]);
@@ -2464,14 +2453,14 @@ function wireBirthday() {
   /* 25 wishes grid */
   var GIFT_COLORS = ['t-sky','t-blush','t-lilac','t-sun','t-mint','t-peri','t-peach'];
   var BOWS = ['🎀','🎊','✨','🌸','💜','🌟','🎁'];
-  var openedWishes = JSON.parse(localStorage.getItem('opened_wishes') || '[]');
+  var openedWishes = [];
   var grid = document.getElementById('gifts-25');
   if (grid) {
     for (var i = 0; i < 25; i++) {
       (function(idx) {
         var btn = document.createElement('button');
         var col = GIFT_COLORS[idx % GIFT_COLORS.length];
-        btn.className = 'gift-25 ' + col + (openedWishes.includes(idx) ? ' opened' : '');
+        btn.className = 'gift-25 ' + col;
         btn.innerHTML = '<span class="bow">' + BOWS[idx % BOWS.length] + '</span><span class="num">' + (idx + 1) + '</span>';
         btn.setAttribute('aria-label', 'Gift ' + (idx + 1));
         btn.addEventListener('click', function() {
@@ -2485,7 +2474,6 @@ function wireBirthday() {
           replay(revealEl);
           if (!openedWishes.includes(idx)) {
             openedWishes.push(idx);
-            localStorage.setItem('opened_wishes', JSON.stringify(openedWishes));
             btn.classList.add('opened');
           }
           if (w.wish !== 'Coming soon… ✨') confetti();
