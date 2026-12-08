@@ -2179,19 +2179,50 @@ function wireSaveNotes() {
       var btn = box.querySelector("[data-note-save]");
       var kept = box.querySelector("[data-note-kept]");
 
-      // Load saved note from localStorage
-      var savedVal = localStorage.getItem("note_" + category) || "";
-      area.value = savedVal;
-      kept.hidden = !savedVal;
+      // Create list container for saved notes
+      var listEl = document.createElement("ul");
+      listEl.style.cssText = "list-style:none;padding:0;margin:10px 0 0 0;display:flex;flex-direction:column;gap:8px";
+      box.appendChild(listEl);
+
+      function loadNotes() {
+        var saved = JSON.parse(localStorage.getItem("notes_" + category) || "[]");
+        listEl.innerHTML = "";
+        for (var n = 0; n < saved.length; n++) {
+          (function(text, idx) {
+            var li = document.createElement("li");
+            li.style.cssText = "display:flex;align-items:flex-start;gap:10px;background:oklch(0.92 0.045 295 / 0.5);border-radius:12px;padding:10px 12px;font-size:.9rem;line-height:1.5;color:var(--ink)";
+            var txt = document.createElement("span");
+            txt.style.cssText = "flex:1;white-space:pre-wrap;word-break:break-word";
+            txt.textContent = text;
+            var del = document.createElement("button");
+            del.textContent = "×";
+            del.style.cssText = "background:none;border:none;font-size:1.2rem;color:oklch(0.55 0.04 285 / 0.5);cursor:pointer;padding:0 2px;line-height:1;font-weight:700;flex-shrink:0;margin-top:-2px";
+            del.title = "Delete";
+            del.addEventListener("click", function() {
+              var arr = JSON.parse(localStorage.getItem("notes_" + category) || "[]");
+              arr.splice(idx, 1);
+              localStorage.setItem("notes_" + category, JSON.stringify(arr));
+              loadNotes();
+            });
+            li.appendChild(txt);
+            li.appendChild(del);
+            listEl.appendChild(li);
+          })(saved[n], n);
+        }
+        kept.hidden = saved.length === 0;
+      }
+      loadNotes();
 
       btn.addEventListener("click", function () {
         var val = area.value.trim();
         if (!val) { toast("Write a little something first ✍️"); return; }
-        localStorage.setItem("note_" + category, val);
-        kept.hidden = false;
+        var arr = JSON.parse(localStorage.getItem("notes_" + category) || "[]");
+        arr.unshift(val);
+        localStorage.setItem("notes_" + category, JSON.stringify(arr));
+        area.value = "";
+        loadNotes();
         toast("Saved ♡");
       });
-      area.addEventListener("input", function () { kept.hidden = true; });
     })(notes[i]);
   }
 }
