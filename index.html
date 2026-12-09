@@ -453,6 +453,22 @@ blockquote.quote{margin:0;font-family:var(--font-display);font-style:italic;font
 .plc-body strong{display:block;font-weight:800;font-size:1rem;color:var(--lilac-deep)}
 .plc-body span{font-size:.85rem;color:var(--muted-foreground);margin-top:2px;display:block}
 .plc-arrow{font-size:1.3rem;flex-shrink:0;color:var(--muted-foreground);font-weight:700}
+
+/* ---------- live chat ---------- */
+.cc-msgs{display:flex;flex-direction:column;gap:10px;height:340px;overflow-y:auto;padding:12px;border-radius:1rem;background:oklch(0.97 0.02 295 / 0.6);margin-bottom:12px}
+.cc-empty{margin:auto;color:var(--muted-foreground);font-size:.9rem;text-align:center}
+.cc-row{display:flex;flex-direction:column;max-width:82%}
+.cc-row.me{align-self:flex-end;align-items:flex-end}
+.cc-row.them{align-self:flex-start;align-items:flex-start}
+.cc-name{font-size:.7rem;font-weight:800;color:var(--muted-foreground);margin:0 6px 2px}
+.cc-bubble{position:relative;padding:9px 14px;border-radius:18px;font-size:.95rem;line-height:1.5;white-space:pre-wrap;word-break:break-word}
+.cc-row.me .cc-bubble{background:var(--lilac-deep,#7a5cc7);color:#fff;border-bottom-right-radius:4px}
+.cc-row.them .cc-bubble{background:#fff;color:inherit;border-bottom-left-radius:4px;box-shadow:0 1px 3px oklch(0.3 0.08 290 / 0.12)}
+.cc-meta{display:flex;align-items:center;gap:6px;font-size:.65rem;color:var(--muted-foreground);margin:2px 6px 0}
+.cc-del{background:none;border:none;cursor:pointer;color:inherit;opacity:.6;font-size:.95rem;line-height:1;padding:0 2px;font-weight:700}
+.cc-form{display:flex;gap:8px;align-items:flex-end}
+.cc-input{flex:1;min-height:44px;max-height:120px;resize:none}
+.cc-send{flex-shrink:0}
 </style>
 </head>
 <body>
@@ -1041,6 +1057,21 @@ blockquote.quote{margin:0;font-family:var(--font-display);font-style:italic;font
             <p class="display" id="chat-q" style="margin:0;font-size:1.5rem;line-height:1.35;color:var(--blush-deep);animation:pop .45s both"></p>
           </div>
           <div><button class="btn btn-dream" id="chat-btn">Give me another topic 🔀</button></div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:24px;animation-delay:40ms">
+        <header>
+          <span class="sticker t-lilac" aria-hidden="true">💬</span>
+          <div><h3>Our little chat</h3><p class="kicker i-lilac" style="margin:0">live right here · everyone logged in can talk</p></div>
+        </header>
+        <div class="body">
+          <div id="cc-msgs" class="cc-msgs" aria-live="polite"></div>
+          <form id="cc-form" class="cc-form" autocomplete="off">
+            <textarea id="cc-input" class="field cc-input" rows="1" placeholder="Type a message..." maxlength="1000"></textarea>
+            <button type="submit" class="btn btn-dream cc-send" id="cc-send">Send</button>
+          </form>
+          <button type="button" class="wa-reset-btn" id="cc-topic-btn" style="margin-top:8px">use this topic as my message ↑</button>
         </div>
       </div>
 
@@ -2536,6 +2567,119 @@ function wireChitchat() {
     q.textContent = prompt;
     replay(q);
   });
+
+  /* ---- live chat ---- */
+  var box = document.getElementById("cc-msgs");
+  var form = document.getElementById("cc-form");
+  var input = document.getElementById("cc-input");
+  var sendBtn = document.getElementById("cc-send");
+  var myEmail = (currentUserEmail || "").toLowerCase();
+  var myName = (myEmail.split("@")[0] || "me");
+  myName = myName.charAt(0).toUpperCase() + myName.slice(1);
+  var lastSig = "";
+
+  document.getElementById("cc-topic-btn").addEventListener("click", function () {
+    input.value = prompt;
+    input.focus();
+  });
+
+  function fmtTime(iso) {
+    try {
+      return new Date(iso).toLocaleString([], { hour: "2-digit", minute: "2-digit", day: "numeric", month: "short" });
+    } catch (e) { return ""; }
+  }
+
+  function draw(items) {
+    var sig = items.map(function (m) { return m.id; }).join(",");
+    if (sig === lastSig) return;
+    lastSig = sig;
+    var nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+    box.innerHTML = "";
+    if (!items.length) {
+      var e = document.createElement("p");
+      e.className = "cc-empty";
+      e.textContent = "No messages yet — say hi 👋";
+      box.appendChild(e);
+      return;
+    }
+    items.forEach(function (m) {
+      var meta = {};
+      try { meta = JSON.parse(m.data || "{}"); } catch (e) {}
+      var mine = (meta.email || "") === myEmail;
+      var row = document.createElement("div");
+      row.className = "cc-row " + (mine ? "me" : "them");
+      if (!mine) {
+        var nm = document.createElement("span");
+        nm.className = "cc-name";
+        nm.textContent = meta.name || "Someone";
+        row.appendChild(nm);
+      }
+      var b = document.createElement("div");
+      b.className = "cc-bubble";
+      b.textContent = m.body || "";
+      row.appendChild(b);
+      var info = document.createElement("div");
+      info.className = "cc-meta";
+      var t = document.createElement("span");
+      t.textContent = fmtTime(m.created_at);
+      info.appendChild(t);
+      if (mine) {
+        var del = document.createElement("button");
+        del.type = "button";
+        del.className = "cc-del";
+        del.textContent = "×";
+        del.title = "Delete message";
+        del.addEventListener("click", function () {
+          sb.from("shared_content").delete().eq("id", m.id).then(function (res) {
+            if (res.error) { toast("Couldn't delete — try again"); return; }
+            load(true);
+          });
+        });
+        info.appendChild(del);
+      }
+      row.appendChild(info);
+      box.appendChild(row);
+    });
+    if (nearBottom || !box.dataset.shown) { box.scrollTop = box.scrollHeight; box.dataset.shown = "1"; }
+  }
+
+  function load() {
+    sb.from("shared_content").select("*")
+      .eq("category", "chitchat").eq("content_type", "message")
+      .order("created_at", { ascending: true }).limit(200)
+      .then(function (res) { if (!res.error) draw(res.data || []); });
+  }
+  load();
+
+  // refresh every few seconds while the chat page is open
+  setInterval(function () {
+    if (location.hash === "#/chitchat" && !document.hidden) load();
+  }, 4000);
+
+  function send() {
+    var val = input.value.trim();
+    if (!val) return;
+    sendBtn.disabled = true;
+    sb.from("shared_content").insert({
+      category: "chitchat", content_type: "message", body: val,
+      data: JSON.stringify({ name: myName, email: myEmail })
+    }).then(function (res) {
+      sendBtn.disabled = false;
+      if (res.error) { toast("Couldn't send — try again 💙"); return; }
+      input.value = "";
+      input.style.height = "auto";
+      box.dataset.shown = "";
+      load();
+    });
+  }
+  form.addEventListener("submit", function (e) { e.preventDefault(); send(); });
+  input.addEventListener("keydown", function (e) {
+    if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); }
+  });
+  input.addEventListener("input", function () {
+    input.style.height = "auto";
+    input.style.height = Math.min(input.scrollHeight, 120) + "px";
+  });
 }
 
 /* ============================================================
@@ -2645,16 +2789,22 @@ function showApp(user) {
   var submitBtn = document.getElementById("auth-btn");
 
   // Check existing session
-  sb.auth.getSession().then(function (res) {
-    if (res.data && res.data.session && res.data.session.user) {
-      showApp(res.data.session.user);
-    }
-  });
+  // Ask the server whether the saved login is still valid (ended sessions get logged out)
+  function verifyAndShow() {
+    sb.auth.getUser().then(function (res) {
+      if (res.data && res.data.user && !res.error) {
+        showApp(res.data.user);
+      } else {
+        sb.auth.signOut();
+      }
+    });
+  }
+  verifyAndShow();
 
   // Listen for auth state changes
   sb.auth.onAuthStateChange(function (event, session) {
     if (event === "SIGNED_IN" && session && session.user) {
-      showApp(session.user);
+      verifyAndShow();
     }
   });
 
