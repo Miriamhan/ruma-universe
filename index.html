@@ -2645,7 +2645,7 @@ function wireChitchat() {
 
   function load() {
     sb.from("shared_content").select("*")
-      .eq("category", "chitchat").eq("content_type", "message")
+      .in("category", ["chitchat", "stories_memories_songs"]).eq("content_type", "message")
       .order("created_at", { ascending: true }).limit(200)
       .then(function (res) { if (!res.error) draw(res.data || []); });
   }
@@ -2656,16 +2656,25 @@ function wireChitchat() {
     if (location.hash === "#/chitchat" && !document.hidden) load();
   }, 4000);
 
+  function insertMsg(cat, val) {
+    return sb.from("shared_content").insert({
+      category: cat, content_type: "message", body: val,
+      data: JSON.stringify({ name: myName, email: myEmail })
+    });
+  }
   function send() {
     var val = input.value.trim();
     if (!val) return;
     sendBtn.disabled = true;
-    sb.from("shared_content").insert({
-      category: "chitchat", content_type: "message", body: val,
-      data: JSON.stringify({ name: myName, email: myEmail })
+    insertMsg("chitchat", val).then(function (res) {
+      if (res.error) return insertMsg("stories_memories_songs", val);
+      return res;
     }).then(function (res) {
       sendBtn.disabled = false;
-      if (res.error) { toast("Couldn't send — try again 💙"); return; }
+      if (res.error) {
+        toast("Couldn't send: " + (res.error.message || res.error.code || "unknown error"));
+        return;
+      }
       input.value = "";
       input.style.height = "auto";
       box.dataset.shown = "";
